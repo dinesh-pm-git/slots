@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = {
   mockReopened: "mock.reopened",
   panelClosed: "panel.closed",
   panelReopened: "panel.reopened",
+  holdChanged: "maintenance.hold_changed",
   controllerSignedIn: "controller.signed_in",
   controllerPasswordChanged: "controller.password_changed",
 } as const;
@@ -51,6 +52,7 @@ export const AUDIT_ACTION_LABELS: { action: AuditAction; label: string }[] = [
   { action: AUDIT_ACTIONS.mockReopened, label: "Mock reopened" },
   { action: AUDIT_ACTIONS.panelClosed, label: "Panel closed" },
   { action: AUDIT_ACTIONS.panelReopened, label: "Panel reopened" },
+  { action: AUDIT_ACTIONS.holdChanged, label: "Maintenance hold changed" },
   { action: AUDIT_ACTIONS.controllerSignedIn, label: "Controller signed in" },
   {
     action: AUDIT_ACTIONS.controllerPasswordChanged,

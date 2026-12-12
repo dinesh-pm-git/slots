@@ -415,3 +415,13 @@ begin
   end if;
 end
 $candidate_phone$;
+
+-- Small key/value settings the controllers can change --------------------------
+-- Currently only the candidate Maintenance hold (see src/lib/hold.ts). A key
+-- with no row keeps its built-in default.
+create table if not exists app_settings (
+  key         text        primary key,
+  value       jsonb       not null,
+  updated_by  uuid        references controllers (id),
+  updated_at  timestamptz not null default now()
+);

@@ -70,6 +70,8 @@ export type DayView = {
   slots: Slot[];
   /** Queue for this date. Candidates receive only their own entries. */
   waiting: WaitingSummary[];
+  /** Block indexes shown as fully booked to candidates (Maintenance hold). */
+  heldSlotIndexes?: number[];
   fetchedAt: string;
 };
 

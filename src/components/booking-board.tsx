@@ -117,6 +117,12 @@ export default function BookingBoard({
 
   const slots: Slot[] = useMemo(() => data?.slots ?? [], [data]);
 
+  // Maintenance hold: blocks listed here show as fully booked to candidates.
+  const heldSlots = useMemo(
+    () => new Set(data?.heldSlotIndexes ?? []),
+    [data],
+  );
+
   const waitingBySlot = useMemo(() => {
     const map = new Map<number, WaitingSummary[]>();
     for (const entry of data?.waiting ?? []) {
@@ -137,6 +143,7 @@ export default function BookingBoard({
     (index: number, count: number): string[] => {
       const window = coveredSlots(index, count);
       if (window.some((i) => i >= slots.length)) return [];
+      if (window.some((i) => heldSlots.has(i))) return [];
 
       return window.reduce<string[]>(
         (free, i, position) =>
@@ -146,7 +153,7 @@ export default function BookingBoard({
         [],
       );
     },
-    [slots],
+    [slots, heldSlots],
   );
 
   /**

@@ -5,6 +5,7 @@ import {
   sql,
 } from "@/lib/db";
 import { fail, json, readJson, readString, serverError, unauthorized } from "@/lib/http";
+import { coversHold, isHoldLocked } from "@/lib/hold";
 import { findPanel, listFreePanels } from "@/lib/queries";
 import { AUDIT_ACTIONS, recordAudit } from "@/lib/audit";
 import { recruiterContactError } from "@/lib/contact";
@@ -87,6 +88,13 @@ export async function POST(request: Request) {
     }
 
     if (session.role === "candidate") {
+      // Maintenance hold: the block reads as fully booked, so refuse it here too.
+      if (coversHold(slotIndex, slotCount) && (await isHoldLocked())) {
+        return fail(
+          "That time is fully booked. You can join the waiting list.",
+          409,
+        );
+      }
       candidateId = session.candidateId;
       candidateName = session.name;
     } else {
