@@ -177,3 +177,30 @@ export async function reopenMock(
   `;
   return rows.length > 0;
 }
+
+/**
+ * End-of-day sweep: disables every candidate who had a session on `date` and
+ * whose mock for that date was never ticked off. Only the token flag changes;
+ * sessions stay booked. Returns who was disabled, for the audit trail.
+ */
+export async function disableUnmockedCandidates(
+  date: string,
+): Promise<{ id: string; name: string; token: string }[]> {
+  return sql<{ id: string; name: string; token: string }[]>`
+    update candidates c
+       set active = false
+     where c.active
+       and exists (
+             select 1 from bookings b
+              where b.candidate_id = c.id
+                and b.slot_date    = ${date}::date
+                and b.status       = 'booked'
+           )
+       and not exists (
+             select 1 from mock_completions m
+              where m.candidate_id = c.id
+                and m.mock_date    = ${date}::date
+           )
+    returning c.id, c.name, c.token
+  `;
+}

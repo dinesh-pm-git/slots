@@ -3,6 +3,7 @@ import { findCandidateByToken } from "@/lib/queries";
 import { normaliseToken } from "@/lib/tokens";
 import { clearAttempts, clientKey, tooManyAttempts } from "@/lib/rate-limit";
 import { createSession } from "@/lib/session";
+import { runNoMockSweepIfDue } from "@/lib/eod";
 
 export async function POST(request: Request) {
   try {
@@ -14,6 +15,8 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     const token = normaliseToken(readString(body, "token"));
     if (!token) return fail("Enter your access token.", 400);
+
+    await runNoMockSweepIfDue().catch(() => {});
 
     const candidate = await findCandidateByToken(token);
     if (!candidate) return fail("That token was not recognised.", 401);
