@@ -1,6 +1,7 @@
 import { fail, json, serverError, unauthorized } from "@/lib/http";
 import { getDayView, listPanels } from "@/lib/queries";
 import { listClosures, listWaiting } from "@/lib/waiting";
+import { HELD_SLOT_INDEX, isHoldLocked } from "@/lib/hold";
 import { getSession } from "@/lib/session";
 import { isValidDateKey } from "@/lib/time";
 import type { DayView } from "@/lib/types";
@@ -43,6 +44,11 @@ export async function GET(request: Request) {
       closedPanelIds,
       slots: await getDayView(date, panels, viewerCandidateId, closedPanelIds),
       waiting,
+      // Candidates only: the Maintenance hold makes this block look fully booked.
+      heldSlotIndexes:
+        viewerCandidateId !== null && (await isHoldLocked())
+          ? [HELD_SLOT_INDEX]
+          : [],
       fetchedAt: new Date().toISOString(),
     };
 
