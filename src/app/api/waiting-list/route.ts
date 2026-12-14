@@ -112,7 +112,7 @@ export async function POST(request: Request) {
     const held =
       session.role === "candidate" &&
       coversHold(slotIndex, slotCount) &&
-      (await isHoldLocked());
+      (await isHoldLocked(date));
 
     const free = held ? [] : await listFreePanels(date, slotIndex, slotCount);
     if (free.length > 0) {

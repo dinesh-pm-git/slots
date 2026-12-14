@@ -22,7 +22,7 @@ export async function GET(request: Request) {
         getScheduleView(date),
         listClosures(date),
         listWaiting(date),
-        isHoldLocked(),
+        isHoldLocked(date),
       ]);
 
     const payload: ScheduleView = {
@@ -35,7 +35,13 @@ export async function GET(request: Request) {
     // The Maintenance hold, so the grid can mark it on every panel.
     const heldSlotIndexes = holdLocked ? HELD_SLOT_INDEXES : [];
 
-    return json({ ...payload, closedPanelIds, waiting, heldSlotIndexes });
+    return json({
+      ...payload,
+      closedPanelIds,
+      waiting,
+      heldSlotIndexes,
+      holdLocked,
+    });
   } catch (error) {
     return serverError(error);
   }

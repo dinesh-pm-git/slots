@@ -98,6 +98,8 @@ export type ScheduleView = {
   bookings: Booking[];
   /** Blocks under the Maintenance hold while it is locked; empty when open. */
   heldSlotIndexes?: number[];
+  /** Whether the Maintenance hold is locked on this date. */
+  holdLocked?: boolean;
   fetchedAt: string;
 };
 

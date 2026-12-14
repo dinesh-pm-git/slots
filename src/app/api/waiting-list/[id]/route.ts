@@ -1,14 +1,10 @@
 import { AUDIT_ACTIONS, recordAudit } from "@/lib/audit";
-import { conflictConstraint, sql } from "@/lib/db";
+import { sql } from "@/lib/db";
 import { fail, forbidden, json, serverError, unauthorized } from "@/lib/http";
-import { listFreePanels } from "@/lib/queries";
+import { placeWaitingEntry } from "@/lib/seat-waiting";
 import { getSession } from "@/lib/session";
 import { sessionRangeLabel } from "@/lib/time";
-import {
-  findWaitingEntry,
-  leaveWaitingList,
-  markWaitingPlaced,
-} from "@/lib/waiting";
+import { findWaitingEntry, leaveWaitingList } from "@/lib/waiting";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -17,9 +13,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Give a waiting entry a seat.
  *
- * Controller only, and only onto a panel that is genuinely free. The insert is
- * still guarded by the overlap constraints, so losing a race just fails rather
- * than double-booking.
+ * Controller only, and only onto a panel that is genuinely free (see
+ * placeWaitingEntry).
  */
 export async function POST(_request: Request, { params }: Params) {
   try {
@@ -30,61 +25,19 @@ export async function POST(_request: Request, { params }: Params) {
     const { id } = await params;
     if (!UUID.test(id)) return fail("Unknown waiting entry.", 404);
 
-    const entry = await findWaitingEntry(id);
-    if (!entry) return fail("Unknown waiting entry.", 404);
-
-    const free = await listFreePanels(
-      entry.slotDate,
-      entry.slotIndex,
-      entry.slotCount,
-    );
-    if (free.length === 0) {
-      return fail("No panel is free at that time yet.", 409);
+    const result = await placeWaitingEntry(id, session);
+    if (result.ok) {
+      return json({ bookingId: result.bookingId, panelId: result.panelId }, 201);
     }
-
-    const panel = free[0];
-
-    try {
-      const inserted = await sql<{ id: string }[]>`
-        insert into bookings
-          (panel_id, candidate_id, slot_date, slot_index, slot_count,
-           company_name, session_type, recruiter_phone, recruiter_email,
-           booked_by)
-        values
-          (${panel.id}, ${entry.candidateId}, ${entry.slotDate}::date,
-           ${entry.slotIndex}, ${entry.slotCount}, ${entry.companyName},
-           ${entry.sessionType}, ${entry.recruiterPhone},
-           ${entry.recruiterEmail}, 'controller')
-        returning id
-      `;
-
-      await markWaitingPlaced(id, inserted[0].id);
-
-      const [who] = await sql<{ name: string }[]>`
-        select name from candidates where id = ${entry.candidateId}
-      `;
-
-      await recordAudit({
-        session,
-        action: AUDIT_ACTIONS.waitingPlaced,
-        summary:
-          `${session.name} placed ${who?.name ?? "a candidate"} from the ` +
-          `waiting list onto ${panel.id}, ${entry.slotDate} ` +
-          `${sessionRangeLabel(entry.slotIndex, entry.slotCount)}.`,
-        subjectLabel: who?.name ?? null,
-        details: {
-          waitingId: id,
-          bookingId: inserted[0].id,
-          panelId: panel.id,
-        },
-      });
-
-      return json({ bookingId: inserted[0].id, panelId: panel.id }, 201);
-    } catch (error) {
-      if (conflictConstraint(error)) {
+    switch (result.reason) {
+      case "gone":
+        return fail("Unknown waiting entry.", 404);
+      case "no_panel":
+        return fail("No panel is free at that time yet.", 409);
+      case "candidate_busy":
+        return fail("They already have a session at that time.", 409);
+      default:
         return fail("That time was taken while placing them.", 409);
-      }
-      throw error;
     }
   } catch (error) {
     return serverError(error);

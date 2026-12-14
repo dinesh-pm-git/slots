@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 
 import AppHeader from "@/components/app-header";
-import MaintenanceToggle from "@/components/maintenance-toggle";
 import ScheduleBoard from "@/components/schedule-board";
 import SetupNotice from "@/components/setup-notice";
 import { listCandidates, listPanels } from "@/lib/queries";
@@ -36,7 +35,6 @@ export default async function SchedulePage() {
   return (
     <>
       <AppHeader role="controller" displayName={session.name} />
-      <MaintenanceToggle />
       <ScheduleBoard
         panels={panels}
         candidates={candidates}

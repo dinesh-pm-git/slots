@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       waiting,
       // Candidates only: the Maintenance hold makes this block look fully booked.
       heldSlotIndexes:
-        viewerCandidateId !== null && (await isHoldLocked())
+        viewerCandidateId !== null && (await isHoldLocked(date))
           ? HELD_SLOT_INDEXES
           : [],
       fetchedAt: new Date().toISOString(),

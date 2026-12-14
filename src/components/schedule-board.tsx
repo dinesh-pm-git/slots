@@ -7,6 +7,7 @@ import BookingDialog, {
   type BookingTarget,
 } from "@/components/booking-dialog";
 import CandidateHistory from "@/components/candidate-history";
+import MaintenanceToggle from "@/components/maintenance-toggle";
 import NeedMock from "@/components/need-mock";
 import {
   ALL_SLOT_INDEXES,
@@ -48,9 +49,6 @@ const HELD_STRIPES: React.CSSProperties = {
   backgroundImage:
     "repeating-linear-gradient(135deg, rgb(254 243 199) 0 6px, rgb(255 251 235) 6px 12px)",
 };
-
-/** Sent by the Maintenance toggle, so the grid redraws without waiting a poll. */
-export const HOLD_CHANGED_EVENT = "maintenance-hold-changed";
 
 const QUICK_DAYS = [
   { label: "Yesterday", offset: -1 },
@@ -125,12 +123,6 @@ export default function ScheduleBoard({
     () => new Set(data?.heldSlotIndexes ?? []),
     [data],
   );
-
-  useEffect(() => {
-    const onChange = () => void refresh();
-    window.addEventListener(HOLD_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(HOLD_CHANGED_EVENT, onChange);
-  }, [refresh]);
 
   const panels = data?.panels ?? initialPanels;
   const bookings = useMemo(() => data?.bookings ?? [], [data]);
@@ -662,6 +654,12 @@ export default function ScheduleBoard({
           </button>
         </div>
       </header>
+
+      <MaintenanceToggle
+        date={dateKey}
+        locked={data && data.date === dateKey ? (data.holdLocked ?? null) : null}
+        onChanged={() => void refresh()}
+      />
 
       {error ? (
         <p

@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
     if (session.role === "candidate") {
       // Maintenance hold: the block reads as fully booked, so refuse it here too.
-      if (coversHold(slotIndex, slotCount) && (await isHoldLocked())) {
+      if (coversHold(slotIndex, slotCount) && (await isHoldLocked(date))) {
         return fail(
           "That time is fully booked. You can join the waiting list.",
           409,
