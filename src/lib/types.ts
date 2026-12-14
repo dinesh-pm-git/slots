@@ -96,6 +96,8 @@ export type ScheduleView = {
   date: string;
   panels: Panel[];
   bookings: Booking[];
+  /** Blocks under the Maintenance hold while it is locked; empty when open. */
+  heldSlotIndexes?: number[];
   fetchedAt: string;
 };
 

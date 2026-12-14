@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { HOLD_CHANGED_EVENT } from "@/components/schedule-board";
+
 type HoldState = { locked: boolean; label: string };
 
 /**
@@ -44,6 +46,7 @@ export default function MaintenanceToggle() {
       return;
     }
     setHold({ locked: result.locked, label: result.label });
+    window.dispatchEvent(new Event(HOLD_CHANGED_EVENT));
   }
 
   if (!hold) return null;
