@@ -1,8 +1,7 @@
 import { AUDIT_ACTIONS, recordAudit } from "@/lib/audit";
 import { disableUnmockedCandidates } from "@/lib/mock";
-import { AUTO_DISABLE_NO_MOCK_KEY, getFlag, setFlag } from "@/lib/settings";
+import { AUTO_DISABLE_NO_MOCK_KEY, getFlag, readSetting, writeSetting } from "@/lib/settings";
 import { shiftDateKey, todayKey } from "@/lib/time";
-import { sql } from "@/lib/db";
 
 const LAST_SWEPT_KEY = "no_mock_last_swept";
 /** Never sweep more than this many days in one go, however long the app sat unused. */
@@ -20,10 +19,8 @@ export async function runNoMockSweepIfDue(): Promise<void> {
   if (!(await getFlag(AUTO_DISABLE_NO_MOCK_KEY, true))) return;
 
   const yesterday = shiftDateKey(todayKey(), -1);
-  const rows = await sql<{ value: { date?: unknown } }[]>`
-    select value from app_settings where key = ${LAST_SWEPT_KEY} limit 1
-  `;
-  const last = typeof rows[0]?.value?.date === "string" ? rows[0].value.date : null;
+  const stored = (await readSetting(LAST_SWEPT_KEY))?.date;
+  const last = typeof stored === "string" ? stored : null;
   if (last === yesterday) return;
 
   // First run ever: only yesterday. Going further back would disable everyone
@@ -44,9 +41,5 @@ export async function runNoMockSweepIfDue(): Promise<void> {
     }
   }
 
-  await sql`
-    insert into app_settings (key, value)
-    values (${LAST_SWEPT_KEY}, ${JSON.stringify({ date: yesterday })}::jsonb)
-    on conflict (key) do update set value = excluded.value, updated_at = now()
-  `;
+  await writeSetting(LAST_SWEPT_KEY, { date: yesterday }, null);
 }

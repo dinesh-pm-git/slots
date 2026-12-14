@@ -1,6 +1,7 @@
 import { AUDIT_ACTIONS, recordAudit } from "@/lib/audit";
 import { isUniqueViolation, sql } from "@/lib/db";
 import { fail, json, readJson, readString, serverError, unauthorized } from "@/lib/http";
+import { coversHold, isHoldLocked } from "@/lib/hold";
 import { listFreePanels } from "@/lib/queries";
 import { getSession } from "@/lib/session";
 import {
@@ -106,7 +107,14 @@ export async function POST(request: Request) {
       candidateName = rows[0].name;
     }
 
-    const free = await listFreePanels(date, slotIndex, slotCount);
+    // A candidate sees a held block as fully booked and is offered the queue,
+    // so the Maintenance hold counts as full here even if a panel is free.
+    const held =
+      session.role === "candidate" &&
+      coversHold(slotIndex, slotCount) &&
+      (await isHoldLocked());
+
+    const free = held ? [] : await listFreePanels(date, slotIndex, slotCount);
     if (free.length > 0) {
       return fail(
         "A panel is free at that time - book it instead of waiting.",
