@@ -43,6 +43,15 @@ type Props = {
 
 const cellKey = (panelId: string, slotIndex: number) => `${panelId}:${slotIndex}`;
 
+/** Diagonal amber stripes: the Maintenance hold, on every panel. */
+const HELD_STRIPES: React.CSSProperties = {
+  backgroundImage:
+    "repeating-linear-gradient(135deg, rgb(254 243 199) 0 6px, rgb(255 251 235) 6px 12px)",
+};
+
+/** Sent by the Maintenance toggle, so the grid redraws without waiting a poll. */
+export const HOLD_CHANGED_EVENT = "maintenance-hold-changed";
+
 const QUICK_DAYS = [
   { label: "Yesterday", offset: -1 },
   { label: "Today", offset: 0 },
@@ -111,6 +120,17 @@ export default function ScheduleBoard({
     [data],
   );
   const waiting = useMemo(() => data?.waiting ?? [], [data]);
+  // Blocks under the Maintenance hold while it is locked (empty when open).
+  const heldSlots = useMemo(
+    () => new Set(data?.heldSlotIndexes ?? []),
+    [data],
+  );
+
+  useEffect(() => {
+    const onChange = () => void refresh();
+    window.addEventListener(HOLD_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(HOLD_CHANGED_EVENT, onChange);
+  }, [refresh]);
 
   const panels = data?.panels ?? initialPanels;
   const bookings = useMemo(() => data?.bookings ?? [], [data]);
@@ -162,6 +182,16 @@ export default function ScheduleBoard({
   const slotIsPast = useCallback(
     (index: number) => (now ? isSlotInPast(dateKey, index, now) : false),
     [dateKey, now],
+  );
+
+  /** An empty, open, upcoming cell under the Maintenance hold. */
+  const heldEmpty = useCallback(
+    (panelId: string, index: number) =>
+      heldSlots.has(index) &&
+      !occupied.has(cellKey(panelId, index)) &&
+      !closedPanelIds.has(panelId) &&
+      !slotIsPast(index),
+    [heldSlots, occupied, closedPanelIds, slotIsPast],
   );
 
   const move = useCallback(
@@ -720,7 +750,7 @@ export default function ScheduleBoard({
               <div
                 key={`time-${slotIndex}`}
                 style={{ gridColumn: 1, gridRow: slotIndex + 2 }}
-                className={`sticky left-0 z-10 border-r border-b border-slate-100 px-1 py-1 text-right sm:px-2 ${zoom.detail ? "sm:py-2" : "sm:py-0.5"} ${slotIsPast(slotIndex) ? "bg-slate-50 text-slate-400" : "bg-white text-slate-600"}`}
+                className={`sticky left-0 z-10 border-r border-b border-slate-100 px-1 py-1 text-right sm:px-2 ${zoom.detail ? "sm:py-2" : "sm:py-0.5"} ${slotIsPast(slotIndex) ? "bg-slate-50 text-slate-400" : heldSlots.has(slotIndex) ? "border-r-amber-300 bg-amber-50 text-amber-900" : "bg-white text-slate-600"}`}
               >
                 {/* Phone: a ruler - the hour, then ":30". */}
                 <p
@@ -741,6 +771,11 @@ export default function ScheduleBoard({
                   {zoom.detail ? (
                     <p className="text-[10px] tabular-nums opacity-70">
                       {slotEndLabel(slotIndex)}
+                    </p>
+                  ) : null}
+                  {heldSlots.has(slotIndex) && !slotIsPast(slotIndex) ? (
+                    <p className="text-[9px] font-bold tracking-wider text-amber-700 uppercase">
+                      Held
                     </p>
                   ) : null}
                 </div>
@@ -783,8 +818,15 @@ export default function ScheduleBoard({
                   return (
                     <div
                       key={key}
-                      style={placement}
                       className={`relative isolate border-b border-slate-100 max-sm:p-0.5 ${zoom.padding} ${past ? "bg-slate-50" : ""}`}
+                      style={
+                        !past &&
+                        coveredSlots(booking.slotIndex, booking.slotCount).some(
+                          (index) => heldSlots.has(index),
+                        )
+                          ? { ...placement, ...HELD_STRIPES }
+                          : placement
+                      }
                     >
                       <div
                         draggable={editing && !busy && !past}
@@ -943,6 +985,37 @@ export default function ScheduleBoard({
                   );
                 }
 
+                // Maintenance hold, view only: one striped block per panel
+                // across the held hour, drawn from its first free cell.
+                if (!editing && heldEmpty(panel.id, slotIndex)) {
+                  if (heldEmpty(panel.id, slotIndex - 1)) return null;
+                  let span = 1;
+                  while (heldEmpty(panel.id, slotIndex + span)) span += 1;
+                  return (
+                    <div
+                      key={key}
+                      style={{
+                        gridColumn: column + 2,
+                        gridRow: `${slotIndex + 2} / span ${span}`,
+                      }}
+                      className={`border-b border-slate-100 max-sm:p-0.5 ${zoom.padding}`}
+                    >
+                      <div
+                        title="Maintenance: candidates see this as fully booked. Controllers can still book it."
+                        style={HELD_STRIPES}
+                        className={`flex h-full max-sm:min-h-10 ${zoom.row} flex-col items-center justify-center rounded-lg border border-amber-300 text-center`}
+                      >
+                        <span className="text-[10px] font-bold tracking-wider text-amber-800 uppercase sm:text-xs">
+                          Maintenance
+                        </span>
+                        <span className="text-[10px] text-amber-700 max-sm:hidden">
+                          Held for candidates
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+
                 if (past || !editing) {
                   // Nothing to do here: a past slot is history, and a locked
                   // grid takes no bookings. Drawn, but not a button.
@@ -960,6 +1033,7 @@ export default function ScheduleBoard({
                 }
 
                 const isDropTarget = dropTarget === key;
+                const held = heldSlots.has(slotIndex);
                 return (
                   <div
                     key={key}
@@ -985,9 +1059,15 @@ export default function ScheduleBoard({
                       type="button"
                       disabled={busy}
                       onClick={() => handleEmptyCellClick(panel.id, slotIndex)}
-                      className={`h-full max-sm:min-h-10 ${zoom.row} w-full rounded-lg border border-dashed max-sm:text-[10px] ${zoom.text} transition ${isDropTarget ? "border-sky-500 bg-sky-100 text-sky-800" : movingId ? "border-sky-300 bg-sky-50/40 text-sky-700 hover:border-sky-500 hover:bg-sky-100" : "border-slate-200 text-transparent hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 pointer-coarse:text-slate-300 active:border-emerald-400 active:bg-emerald-50 active:text-emerald-700"}`}
+                      title={
+                        held
+                          ? "Maintenance: held for candidates. You can still book it."
+                          : undefined
+                      }
+                      style={held && !isDropTarget && !movingId ? HELD_STRIPES : undefined}
+                      className={`h-full max-sm:min-h-10 ${zoom.row} w-full rounded-lg border border-dashed max-sm:text-[10px] ${zoom.text} transition ${isDropTarget ? "border-sky-500 bg-sky-100 text-sky-800" : movingId ? "border-sky-300 bg-sky-50/40 text-sky-700 hover:border-sky-500 hover:bg-sky-100" : held ? "border-amber-300 text-amber-800 hover:border-emerald-400 hover:text-emerald-700" : "border-slate-200 text-transparent hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 pointer-coarse:text-slate-300 active:border-emerald-400 active:bg-emerald-50 active:text-emerald-700"}`}
                     >
-                      {movingId ? "Place here" : "Add"}
+                      {movingId ? "Place here" : held ? "Held \u00b7 Add" : "Add"}
                     </button>
                   </div>
                 );

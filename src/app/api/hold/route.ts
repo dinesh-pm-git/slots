@@ -1,8 +1,12 @@
 import { AUDIT_ACTIONS, recordAudit } from "@/lib/audit";
 import { fail, forbidden, json, readJson, serverError, unauthorized } from "@/lib/http";
-import { HELD_SLOT_INDEX, isHoldLocked, setHoldLocked } from "@/lib/hold";
+import {
+  HELD_LABEL,
+  HELD_SLOT_INDEXES,
+  isHoldLocked,
+  setHoldLocked,
+} from "@/lib/hold";
 import { getSession, isController } from "@/lib/session";
-import { slotStartLabel } from "@/lib/time";
 
 /** Whether the candidate Maintenance hold is on. Any signed-in user may read it. */
 export async function GET() {
@@ -12,8 +16,8 @@ export async function GET() {
 
     return json({
       locked: await isHoldLocked(),
-      slotIndex: HELD_SLOT_INDEX,
-      label: slotStartLabel(HELD_SLOT_INDEX),
+      slotIndexes: HELD_SLOT_INDEXES,
+      label: HELD_LABEL,
     });
   } catch (error) {
     return serverError(error);
@@ -32,16 +36,16 @@ export async function POST(request: Request) {
 
     await setHoldLocked(body.locked, session.controllerId);
 
-    const label = slotStartLabel(HELD_SLOT_INDEX);
+    const label = HELD_LABEL;
     await recordAudit({
       session,
       action: AUDIT_ACTIONS.holdChanged,
       summary: `${session.name} ${body.locked ? "locked" : "unlocked"} the ${label} Maintenance hold for candidates.`,
       subjectLabel: `Maintenance ${label}`,
-      details: { locked: body.locked, slotIndex: HELD_SLOT_INDEX },
+      details: { locked: body.locked, slotIndexes: HELD_SLOT_INDEXES },
     });
 
-    return json({ locked: body.locked, slotIndex: HELD_SLOT_INDEX, label });
+    return json({ locked: body.locked, slotIndexes: HELD_SLOT_INDEXES, label });
   } catch (error) {
     return serverError(error);
   }
