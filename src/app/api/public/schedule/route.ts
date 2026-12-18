@@ -56,6 +56,9 @@ export async function GET(request: Request) {
         const start = slotStartMinutes(booking.slotIndex);
         const end = start + booking.slotCount * SLOT_MINUTES;
         return {
+          // The booking's random UUID: opaque, for the widget's manage link
+          // /schedule?date=...&session=<id>.
+          id: booking.id,
           cell: booking.panelId,
           start: hhmm(start),
           end: hhmm(end),

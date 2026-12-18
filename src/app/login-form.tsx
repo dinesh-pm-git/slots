@@ -7,9 +7,13 @@ import { TOKEN_LENGTH } from "@/lib/tokens";
 
 type Mode = "candidate" | "controller";
 
-export default function LoginForm() {
+/** `next`: a schedule deep link to open after a controller signs in. */
+export default function LoginForm({ next = null }: { next?: string | null }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("candidate");
+  // A deep link into the Schedule is a controller's link.
+  const [mode, setMode] = useState<Mode>(
+    next?.startsWith("/schedule") ? "controller" : "candidate",
+  );
   const [token, setToken] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -41,7 +45,13 @@ export default function LoginForm() {
         return;
       }
 
-      router.replace(result.redirectTo ?? "/book");
+      const home: string = result.redirectTo ?? "/book";
+      // Go on to the deep link only if it is in this role's part of the app.
+      const target =
+        next && result.role === "controller" && !next.startsWith("/book")
+          ? next
+          : home;
+      router.replace(target);
       router.refresh();
     } catch {
       setError("Could not reach the server. Check your connection.");

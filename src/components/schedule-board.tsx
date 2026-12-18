@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import BookingDialog, {
   type BookedSession,
@@ -30,6 +30,7 @@ import type {
   WaitingSummary,
 } from "@/lib/types";
 import { chipHue } from "@/lib/chip-hue";
+import type { ScheduleLink } from "@/lib/deep-link";
 import { BUTTON, TONES } from "@/lib/tone";
 import { useNow } from "@/lib/use-now";
 import { ZOOM_LEVELS, useZoom } from "@/lib/use-zoom";
@@ -40,6 +41,8 @@ type Props = {
   candidates: CandidateSummary[];
   days: CarouselDay[];
   today: string;
+  /** A deep link from the Home Screen widget, opened once on arrival. */
+  link?: ScheduleLink;
 };
 
 const cellKey = (panelId: string, slotIndex: number) => `${panelId}:${slotIndex}`;
@@ -89,8 +92,12 @@ export default function ScheduleBoard({
   candidates,
   days,
   today,
+  link,
 }: Props) {
-  const [dateKey, setDateKey] = useState(today);
+  const [dateKey, setDateKey] = useState(link?.date ?? today);
+  // The deep link is acted on once, when its day has loaded.
+  const linkPending = useRef(Boolean(link && (link.session || link.action)));
+  const [lockHighlight, setLockHighlight] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -460,6 +467,103 @@ export default function ScheduleBoard({
     });
   }
 
+  // Open what the deep link asked for, once its day is on screen. A link only
+  // opens the screen: moving, cancelling, booking and locking stay the
+  // controller's own taps.
+  useEffect(() => {
+    if (!link || !linkPending.current) return;
+    if (!data || data.date !== dateKey || !now) return;
+    linkPending.current = false;
+
+    // A reload should show the day, not reopen the action.
+    window.history.replaceState(null, "", `/schedule?date=${dateKey}`);
+
+    const scrollTo = (selector: string) =>
+      window.requestAnimationFrame(() =>
+        document
+          .querySelector(selector)
+          ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
+      );
+
+    /* eslint-disable react-hooks/set-state-in-effect -- one-shot response to the link */
+    if (link.session) {
+      const booking = bookings.find((item) => item.id === link.session);
+      if (!booking) {
+        setNotice("That session is no longer on the schedule for this day.");
+        return;
+      }
+      scrollTo(`[data-booking-id="${booking.id}"]`);
+      if (slotIsPast(booking.slotIndex)) {
+        setNotice(
+          `${booking.candidateName}'s session has already happened, so it can't be moved or cancelled.`,
+        );
+        setHistoryId(booking.candidateId);
+        return;
+      }
+      // Edit mode with the session picked up: the dock offers Cancel, and
+      // tapping an empty slot moves it there.
+      setEditing(true);
+      setMovingId(booking.id);
+      return;
+    }
+
+    if (link.action === "lock") {
+      setLockHighlight(true);
+      scrollTo("#maintenance-lock");
+      window.setTimeout(() => setLockHighlight(false), 4000);
+      return;
+    }
+
+    if (link.action === "book") {
+      if (link.slotIndex === null) {
+        setNotice(
+          link.start
+            ? `${link.start} isn't a start time on the schedule. Pick a slot.`
+            : "The link didn't say a start time. Pick a slot.",
+        );
+        return;
+      }
+      if (slotIsPast(link.slotIndex)) {
+        setNotice(`${slotStartLabel(link.slotIndex)} has already passed on this day.`);
+        return;
+      }
+      const cell = panels.find((panel) => panel.id.toUpperCase() === link.cell);
+      if (link.cell && !cell) {
+        setNotice(`There is no cell called ${link.cell}. Pick one in the booking form.`);
+      } else if (cell && closedPanelIds.has(cell.id)) {
+        setNotice(`${cell.label} is closed on this day.`);
+      } else if (cell && !freeForRange(cell.id, link.slotIndex, 1)) {
+        setNotice(`${cell.label} is already booked at ${slotStartLabel(link.slotIndex)}.`);
+      }
+      const free = panelsFreeFor(link.slotIndex, 1, cell?.id).filter(
+        (id) => !closedPanelIds.has(id),
+      );
+      if (free.length === 0) {
+        setNotice(`Every cell is booked at ${slotStartLabel(link.slotIndex)}.`);
+        return;
+      }
+      scrollTo(`[data-cell="${free[0]}:${link.slotIndex}"]`);
+      setTarget({
+        dateKey,
+        slotIndex: link.slotIndex,
+        slotCount: 1,
+        panelIds: free,
+      });
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [
+    link,
+    data,
+    dateKey,
+    now,
+    bookings,
+    panels,
+    closedPanelIds,
+    freeForRange,
+    panelsFreeFor,
+    slotIsPast,
+  ]);
+
   const countsByPanel = useMemo(() => {
     const counts = new Map<string, number>();
     for (const booking of bookings) {
@@ -655,11 +759,18 @@ export default function ScheduleBoard({
         </div>
       </header>
 
-      <MaintenanceToggle
-        date={dateKey}
-        locked={data && data.date === dateKey ? (data.holdLocked ?? null) : null}
-        onChanged={() => void refresh()}
-      />
+      <div
+        id="maintenance-lock"
+        className={`rounded-xl transition-shadow duration-500 ${
+          lockHighlight ? "ring-4 ring-amber-400 ring-offset-2" : ""
+        }`}
+      >
+        <MaintenanceToggle
+          date={dateKey}
+          locked={data && data.date === dateKey ? (data.holdLocked ?? null) : null}
+          onChanged={() => void refresh()}
+        />
+      </div>
 
       {error ? (
         <p
@@ -816,6 +927,7 @@ export default function ScheduleBoard({
                   return (
                     <div
                       key={key}
+                      data-booking-id={booking.id}
                       className={`relative isolate border-b border-slate-100 max-sm:p-0.5 ${zoom.padding} ${past ? "bg-slate-50" : ""}`}
                       style={
                         !past &&
@@ -971,6 +1083,7 @@ export default function ScheduleBoard({
                   return (
                     <div
                       key={key}
+                      data-cell={key}
                       style={placement}
                       className="border-b border-slate-100 bg-slate-100 p-0.5 sm:p-1.5"
                     >
@@ -992,6 +1105,7 @@ export default function ScheduleBoard({
                   return (
                     <div
                       key={key}
+                      data-cell={key}
                       style={{
                         gridColumn: column + 2,
                         gridRow: `${slotIndex + 2} / span ${span}`,
@@ -1020,6 +1134,7 @@ export default function ScheduleBoard({
                   return (
                     <div
                       key={key}
+                      data-cell={key}
                       style={placement}
                       className={`border-b border-slate-100 max-sm:p-0.5 ${zoom.padding} ${past ? "bg-slate-50" : ""}`}
                     >
@@ -1035,6 +1150,7 @@ export default function ScheduleBoard({
                 return (
                   <div
                     key={key}
+                    data-cell={key}
                     style={placement}
                     onDragOver={(event) => {
                       if (!movingId) return;
