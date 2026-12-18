@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import CandidateHistory from "@/components/candidate-history";
@@ -871,7 +872,13 @@ export default function ReportsBoard() {
           </p>
         </div>
 
-        <div className="no-print flex w-full gap-2 sm:w-auto">
+        <div className="no-print flex w-full flex-wrap gap-2 sm:w-auto">
+          <Link
+            href="/reports/archive"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:flex-none sm:py-2"
+          >
+            Schedule archive
+          </Link>
           <a
             href={download("csv")}
             className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:flex-none sm:py-2"
